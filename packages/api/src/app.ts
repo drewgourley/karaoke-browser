@@ -1480,6 +1480,21 @@ app.get('*', (_req, res) => {
   res.sendFile(path.join(CLIENT_BUILD_PATH, 'index.html'));
 });
 
+// ── Error handler ─────────────────────────────────────────────────────────────
+// Without this, Express prints a full stack trace to stderr for every malformed
+// request (bad JSON, oversized or unsupported-encoding bodies from scanners).
+app.use((err: Error & { status?: number; statusCode?: number }, req: Request, res: Response, next: NextFunction) => {
+  if (res.headersSent) { next(err); return; }
+  const status = err.status ?? err.statusCode ?? 500;
+  if (status >= 400 && status < 500) {
+    logger.warn(`Rejected request ${status}  ip=${clientIp(req)}  ${req.method} ${req.path}  ${err.message}`);
+    res.status(status).json({ error: err.message });
+    return;
+  }
+  logger.error(`Unhandled error  ${req.method} ${req.path}:`, err.stack ?? err.message);
+  res.status(500).json({ error: 'Internal server error' });
+});
+
 // ── Graceful shutdown ─────────────────────────────────────────────────────────
 
 function shutdown(signal: string): void {
